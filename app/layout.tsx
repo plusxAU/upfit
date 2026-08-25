@@ -89,6 +89,12 @@ export default function RootLayout({
             }(document,'script','hs-script-loader'));
           `}
         </Script>
+        <Script
+          src="https://cdn.coaxspaces.com/au/pulse.min.js"
+          strategy="afterInteractive"
+          data-key="0GxvLyU"
+          data-identifier="291d03"
+        />
       </head>
       <body className="bg-bg text-upfit-text font-sans antialiased overflow-x-hidden">
         <div className="w-full overflow-x-hidden">
