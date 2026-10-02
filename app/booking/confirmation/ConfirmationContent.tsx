@@ -50,9 +50,7 @@ export default function ConfirmationContent() {
     { label: "Vehicle", value: vehicle },
     { label: "Package", value: pkg },
     ...(addonList.length > 0 ? [{ label: "Add-ons", value: addonList.join(", ") }] : []),
-    { label: "Total", value: `$${total.toLocaleString()} incl. GST` },
-    { label: "Deposit charged", value: `$${deposit.toLocaleString()}` },
-    { label: "Balance on completion", value: `$${balance.toLocaleString()}` },
+    { label: "Indicative price", value: `$${total.toLocaleString()} incl. GST` },
     { label: "Location", value: location },
     { label: "Time preference", value: time },
   ];
@@ -68,13 +66,13 @@ export default function ConfirmationContent() {
           </div>
 
           <h1 className="font-serif text-3xl font-normal mb-3">
-            Booking confirmed
+            Quote request received
           </h1>
           <p className="text-upfit-muted text-base leading-relaxed mb-2">
-            Thanks {firstName}. Your ${deposit.toLocaleString()} deposit has been charged and a confirmation email is on its way to you.
+            Thanks {firstName}. We&apos;ve got your details and a confirmation email is on its way to you.
           </p>
           <p className="text-upfit-muted text-sm mb-10">
-            We&apos;ll call or text to lock in your install time — usually within 2 hours.
+            We&apos;ll call or text to confirm pricing and lock in a time — usually within 2 hours.
           </p>
 
           <div className="bg-bg-2 border border-white/[0.08] rounded-xl p-5 text-left mb-8">
@@ -99,9 +97,9 @@ export default function ConfirmationContent() {
               What happens next
             </p>
             {[
-              "We'll call or text to confirm your install time.",
+              "We'll call or text you within 2 hours to confirm pricing and lock in a time.",
               "Your installer comes to you — no need to go anywhere.",
-              `Once the job is done, the remaining $${balance.toLocaleString()} is charged to the same card.`,
+              "Payment is settled on the day of installation.",
             ].map((step, i) => (
               <div key={i} className="flex gap-3 py-2.5 border-b border-white/[0.06] last:border-0">
                 <span className="text-xs text-accent font-medium flex-shrink-0">{i + 1}.</span>

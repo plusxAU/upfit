@@ -1,9 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { useStripe, useElements, CardElement } from "@stripe/react-stripe-js";
 import { vehicles } from "@/lib/vehicles";
 import Configurator from "@/components/Configurator";
 import {
@@ -40,7 +38,6 @@ type BookingState = {
   email: string;
   notes: string;
   agreedToTerms: boolean;
-  agreedToBalance: boolean;
 };
 
 const initialState: BookingState = {
@@ -49,10 +46,10 @@ const initialState: BookingState = {
   suburb: "", postcode: "", address: "",
   timePreference: "flexible", date: "", time: "",
   name: "", phone: "", email: "", notes: "",
-  agreedToTerms: false, agreedToBalance: false,
+  agreedToTerms: false,
 };
 
-const STEPS = ["Vehicle", "Package", "Location", "Time", "Confirm"];
+const STEPS = ["Vehicle", "Package", "Location", "Time", "Details"];
 
 const selectStyle = {
   background: "#161614",
@@ -63,18 +60,6 @@ const selectStyle = {
   fontSize: "14px",
   width: "100%",
   appearance: "none" as const,
-};
-
-const CARD_ELEMENT_OPTIONS = {
-  style: {
-    base: {
-      color: "#ffffff",
-      fontFamily: "Arial",
-      fontSize: "14px",
-      "::placeholder": { color: "#666660" },
-    },
-    invalid: { color: "#e8f44a" },
-  },
 };
 
 function resolveAddOns(ids: AddOnId[]): AddOn[] {
@@ -93,10 +78,6 @@ export default function BookingFlow({
 }: {
   searchParams: URLSearchParams;
 }) {
-  const stripe = useStripe();
-  const elements = useElements();
-  const router = useRouter();
-
   const parsed = parseBookingParams(searchParams);
 
   const [step, setStep] = useState(parsed.startAtStep);
@@ -112,18 +93,14 @@ export default function BookingFlow({
     packageString: parsed.unitName,
   });
 
-  const [cardComplete, setCardComplete] = useState(false);
-  const [paymentError, setPaymentError] = useState<string | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
-  const [callbackSubmitted, setCallbackSubmitted] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
 
   const brand = vehicles.find((b) => b.name === state.make);
   const model = brand?.models.find((m) => m.name === state.model);
   const generation = model?.generations.find((g) => g.id === state.year);
 
   const totalPrice = state.unitPrice + state.addOns.reduce((sum, a) => sum + a.price, 0);
-  const depositAmount = Math.round(totalPrice * 0.5);
-  const balanceAmount = totalPrice - depositAmount;
 
   function update(patch: Partial<BookingState>) {
     setState((s) => ({ ...s, ...patch }));
@@ -165,72 +142,17 @@ export default function BookingFlow({
   const contactFieldsFilled =
     !!state.name && !!state.phone && !!state.email;
 
-  const canCallback =
-    !!state.name && !!state.phone && !!state.email &&
-    !!state.suburb && !!state.postcode;
-
   const canProceed: Record<number, boolean> = {
     1: !!state.make && !!state.model && !!state.year,
     2: !!state.unitId,
     3: !!state.suburb && !!state.postcode,
     4: true,
-    5: contactFieldsFilled && cardComplete && state.agreedToBalance && state.agreedToTerms,
+    5: contactFieldsFilled && state.agreedToTerms,
   };
 
-  async function handleSubmit() {
-    if (!stripe || !elements) return;
-
-    setPaymentError(null);
+  async function handleQuoteSubmit() {
     setIsProcessing(true);
-
     try {
-      const jobDescription = state.packageString
-        ? `${state.packageString} · ${state.make} ${state.model}`
-        : `${state.unitName} · ${state.make} ${state.model}`;
-
-      const intentRes = await fetch("/api/payment/create-intent", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          totalPrice,
-          customerEmail: state.email,
-          customerName: state.name,
-          jobDescription,
-        }),
-      });
-
-      if (!intentRes.ok) {
-        throw new Error("Failed to create payment intent");
-      }
-
-      const { clientSecret, customerId } = await intentRes.json();
-
-      const cardElement = elements.getElement(CardElement);
-      if (!cardElement) throw new Error("Card element not found");
-
-      const { error, paymentIntent } = await stripe.confirmCardPayment(clientSecret, {
-        payment_method: {
-          card: cardElement,
-          billing_details: {
-            name: state.name,
-            email: state.email,
-          },
-        },
-      });
-
-      if (error) {
-        setPaymentError(error.message ?? "Payment failed. Please try again.");
-        setIsProcessing(false);
-        return;
-      }
-
-      if (paymentIntent?.status !== "succeeded") {
-        setPaymentError("Payment was not completed. Please try again.");
-        setIsProcessing(false);
-        return;
-      }
-
-      // Submit to HubSpot after successful payment
       const nameParts = state.name.trim().split(" ");
       const firstname = nameParts[0] || "";
       const lastname = nameParts.slice(1).join(" ") || "";
@@ -270,8 +192,14 @@ export default function BookingFlow({
         { name: "notes", value: notesValue },
         { name: "address", value: state.address || "" },
         { name: "terms_accepted", value: state.agreedToTerms ? "Yes - agreed at booking" : "No" },
-        { name: "stripe_customer_id", value: customerId },
       ];
+
+      const timeLabel =
+        state.timePreference === "flexible"
+          ? "ASAP"
+          : state.timePreference === "callback"
+          ? "questions_first"
+          : `${state.date} · ${state.time}`;
 
       try {
         await fetch("/api/booking", {
@@ -283,27 +211,17 @@ export default function BookingFlow({
         console.error("HubSpot submission error:", err);
       }
 
-      const timeLabel =
-        state.timePreference === "flexible"
-          ? "ASAP"
-          : state.timePreference === "callback"
-          ? "questions_first"
-          : `${state.date} · ${state.time}`;
-
       try {
         await fetch("/api/email/booking-confirmation", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            paymentIntentId: paymentIntent.id,
             customerName: state.name,
             customerEmail: state.email,
             vehicle: `${state.make} ${state.model}${generation ? ` · ${generation.label}` : ""}`,
             packageName: state.unitName,
             addOns: state.addOns.map((a) => a.label),
             totalPrice: totalPrice.toLocaleString(),
-            depositAmount: depositAmount.toLocaleString(),
-            balanceAmount: balanceAmount.toLocaleString(),
             location: `${state.suburb} ${state.postcode}`,
             timePreference: timeLabel,
             address: state.address || null,
@@ -314,88 +232,25 @@ export default function BookingFlow({
         console.error("Confirmation email error:", err);
       }
 
-      const confirmationParams = new URLSearchParams({
-        name: state.name,
-        vehicle: `${state.make} ${state.model}${generation ? ` · ${generation.label}` : ""}`,
-        pkg: state.unitName,
-        addons: state.addOns.map((a) => a.label).join(","),
-        total: String(totalPrice),
-        deposit: String(depositAmount),
-        balance: String(balanceAmount),
-        location: `${state.suburb} ${state.postcode}`,
-        time: timeLabel,
-        intentId: paymentIntent.id,
-      });
-      router.push(`/booking/confirmation?${confirmationParams.toString()}`);
+      setSubmitted(true);
     } catch (err) {
-      console.error("Payment error:", err);
-      setPaymentError("Something went wrong. Please try again.");
-      setIsProcessing(false);
-    }
-  }
-
-  async function handleCallbackSubmit() {
-    setIsProcessing(true);
-    try {
-      const nameParts = state.name.trim().split(" ");
-      const firstname = nameParts[0] || "";
-      const lastname = nameParts.slice(1).join(" ") || "";
-
-      const serviceTypeValue = state.packageString
-        ? `${state.packageString} · Total: $${totalPrice}`
-        : `CarPlay & Android Auto · ${state.unitName} · $${totalPrice}`;
-
-      const notesValue = [
-        state.notes || "",
-        state.timePreference === "schedule" && state.date
-          ? `Preferred time: ${state.date} · ${state.time}`
-          : "",
-      ]
-        .filter(Boolean)
-        .join(" | ");
-
-      const fields = [
-        { name: "firstname", value: firstname },
-        { name: "lastname", value: lastname },
-        { name: "email", value: state.email },
-        { name: "phone", value: state.phone },
-        { name: "city", value: state.suburb },
-        { name: "zip", value: state.postcode },
-        { name: "vehicle_make", value: state.make },
-        { name: "vehicle_model", value: state.model },
-        { name: "vehicle_year", value: generation?.label ?? state.year },
-        { name: "service_type", value: serviceTypeValue },
-        { name: "time_preference", value: "questions_first" },
-        { name: "notes", value: notesValue },
-        { name: "address", value: state.address || "" },
-      ];
-
-      await fetch("/api/booking", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fields, pageUri: window.location.href }),
-      });
-
-      setCallbackSubmitted(true);
-    } catch (err) {
-      console.error("Callback submission error:", err);
+      console.error("Quote submission error:", err);
     } finally {
       setIsProcessing(false);
     }
   }
 
-  // Callback confirmation screen
-  if (callbackSubmitted) {
+  if (submitted) {
     return (
       <div className="max-w-xl mx-auto text-center py-12">
         <div className="w-12 h-12 rounded-full bg-accent/10 border border-accent/30 flex items-center justify-center mx-auto mb-6">
           <span className="text-accent text-xl">✓</span>
         </div>
         <h2 className="font-serif text-3xl font-normal mb-3">
-          Callback requested
+          Quote request received
         </h2>
         <p className="text-upfit-muted text-base leading-relaxed mb-8">
-          Got it — we&apos;ll call you within 2 hours to discuss your job and answer any questions before you commit to anything.
+          Thanks — we&apos;ll review your details and get back to you within 2 hours to confirm pricing and availability.
         </p>
         <p className="text-xs text-upfit-faint">
           We&apos;ll reach you on {state.phone}.
@@ -678,15 +533,15 @@ export default function BookingFlow({
         </div>
       )}
 
-      {/* Step 5 — Contact details + Payment */}
+      {/* Step 5 — Contact details */}
       {step === 5 && (
         <div>
-          <h2 className="font-serif text-3xl font-normal mb-2">Confirm &amp; pay</h2>
+          <h2 className="font-serif text-3xl font-normal mb-2">Your details</h2>
           <p className="text-sm text-upfit-muted mb-7">
-            A 50% deposit is charged now. The balance is charged when your installer marks the job complete.
+            We&apos;ll review your request and get back to you within 2 hours to confirm pricing and availability.
           </p>
 
-          {/* Order summary */}
+          {/* Quote summary */}
           <div className="bg-bg-2 border border-white/[0.08] rounded-xl p-5 mb-5 divide-y divide-white/[0.06]">
             {[
               {
@@ -697,7 +552,7 @@ export default function BookingFlow({
               ...(state.addOns.length > 0
                 ? [{ label: "Add-ons", value: state.addOns.map((a) => a.label).join(", ") }]
                 : []),
-              { label: "Total", value: `$${totalPrice.toLocaleString()} incl. GST` },
+              { label: "Indicative price", value: `$${totalPrice.toLocaleString()} incl. GST` },
               {
                 label: "Location",
                 value: `${state.suburb} ${state.postcode}`,
@@ -708,7 +563,7 @@ export default function BookingFlow({
                   state.timePreference === "flexible"
                     ? "ASAP — we'll contact you to confirm"
                     : state.timePreference === "callback"
-                    ? "Questions first — requesting callback"
+                    ? "Questions first — we'll call first"
                     : `${state.date} · ${state.time}`,
               },
             ].map((row) => (
@@ -766,93 +621,6 @@ export default function BookingFlow({
             }}
           />
 
-          {/* Payment section — shown once contact fields are filled */}
-          {contactFieldsFilled && (
-            <div className="mb-6">
-              {/* Payment summary */}
-              <div
-                style={{
-                  background: "#161614",
-                  border: "1px solid rgba(255,255,255,0.14)",
-                  borderRadius: "12px",
-                  padding: "16px",
-                  marginBottom: "16px",
-                }}
-              >
-                <p className="text-xs text-upfit-muted uppercase tracking-wider mb-3">
-                  Payment summary
-                </p>
-                <div className="flex justify-between py-2 border-b border-white/[0.06]">
-                  <span className="text-sm text-upfit-text">Deposit charged now</span>
-                  <span className="text-sm font-medium text-accent">
-                    ${depositAmount.toLocaleString()}
-                  </span>
-                </div>
-                <div className="flex justify-between py-2">
-                  <span className="text-sm text-upfit-text">Balance charged on completion</span>
-                  <span className="text-sm font-medium text-upfit-muted">
-                    ${balanceAmount.toLocaleString()}
-                  </span>
-                </div>
-              </div>
-
-              {/* Card element */}
-              <div
-                style={{
-                  background: "#161614",
-                  border: "1px solid rgba(255,255,255,0.14)",
-                  borderRadius: "8px",
-                  padding: "13px 14px",
-                  marginBottom: "12px",
-                }}
-              >
-                <CardElement
-                  options={CARD_ELEMENT_OPTIONS}
-                  onChange={(e) => {
-                    setCardComplete(e.complete);
-                    if (e.error) {
-                      setPaymentError(e.error.message ?? null);
-                    } else {
-                      setPaymentError(null);
-                    }
-                  }}
-                />
-              </div>
-
-              {paymentError && (
-                <p style={{ color: "#e8f44a", fontSize: "13px", marginBottom: "12px" }}>
-                  {paymentError}
-                </p>
-              )}
-
-              {/* Balance consent checkbox */}
-              <label className="flex items-start gap-3 mb-4 cursor-pointer group">
-                <div className="relative flex-shrink-0 mt-0.5">
-                  <input
-                    type="checkbox"
-                    checked={state.agreedToBalance}
-                    onChange={(e) => update({ agreedToBalance: e.target.checked })}
-                    className="sr-only"
-                  />
-                  <div className={`w-5 h-5 rounded border-[1.5px] flex items-center justify-center transition-all ${
-                    state.agreedToBalance
-                      ? "bg-accent border-accent"
-                      : "border-white/[0.25] bg-bg-2 group-hover:border-accent/50"
-                  }`}>
-                    {state.agreedToBalance && (
-                      <svg width="10" height="8" viewBox="0 0 10 8" fill="none">
-                        <path d="M1 4L3.5 6.5L9 1" stroke="#0f0f0d" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-                      </svg>
-                    )}
-                  </div>
-                </div>
-                <span className="text-xs text-upfit-muted leading-relaxed">
-                  I authorise UpFit to charge ${balanceAmount.toLocaleString()} to this card upon successful installation completion. I&apos;ll receive a receipt by email immediately after.
-                </span>
-              </label>
-            </div>
-          )}
-
           <button
             onClick={() => goTo(4)}
             className="w-full text-upfit-muted text-sm py-3 border border-white/[0.14] rounded-lg hover:border-white/[0.2] hover:text-upfit-text transition-all mb-2.5 bg-transparent cursor-pointer"
@@ -895,27 +663,15 @@ export default function BookingFlow({
           </label>
 
           <button
-            onClick={handleSubmit}
-            disabled={!canProceed[5] || isProcessing || !stripe}
+            onClick={handleQuoteSubmit}
+            disabled={!canProceed[5] || isProcessing}
             className="w-full bg-accent text-bg font-medium text-sm py-3.5 rounded-lg hover:bg-accent-dark transition-colors cursor-pointer border-0 disabled:bg-upfit-faint disabled:text-bg-3 disabled:cursor-not-allowed"
           >
-            {isProcessing ? "Processing…" : `Confirm booking & pay $${depositAmount.toLocaleString()} deposit →`}
+            {isProcessing ? "Submitting…" : "Request a quote →"}
           </button>
           <p className="text-xs text-upfit-faint mt-3 text-center leading-relaxed">
-            Secure payment by Stripe. Balance of ${balanceAmount.toLocaleString()} charged on completion.
+            No payment required. We&apos;ll confirm pricing and book a time with you directly.
           </p>
-
-          {/* Callback exit ramp */}
-          <div className="mt-8 pt-6 border-t border-white/[0.08] text-center">
-            <p className="text-xs text-upfit-muted mb-3">Not ready to pay yet?</p>
-            <button
-              onClick={handleCallbackSubmit}
-              disabled={!canCallback || isProcessing}
-              className="text-sm text-accent hover:underline disabled:text-upfit-faint disabled:no-underline disabled:cursor-not-allowed bg-transparent border-0 cursor-pointer"
-            >
-              {isProcessing ? "Submitting…" : "Request a callback instead →"}
-            </button>
-          </div>
         </div>
       )}
     </div>

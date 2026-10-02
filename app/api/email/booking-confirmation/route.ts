@@ -1,36 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Resend } from "resend";
-import Stripe from "stripe";
 
 export async function POST(req: NextRequest) {
   const resend = new Resend(process.env.RESEND_API_KEY!);
-  const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
 
   try {
     const {
-      paymentIntentId,
       customerName,
       customerEmail,
       vehicle,
       packageName,
       addOns,
       totalPrice,
-      depositAmount,
-      balanceAmount,
       location,
       timePreference,
       address,
       notes,
     } = await req.json();
-
-    if (!paymentIntentId) {
-      return NextResponse.json({ success: false, error: "Missing payment reference" }, { status: 400 });
-    }
-
-    const intent = await stripe.paymentIntents.retrieve(paymentIntentId);
-    if (intent.status !== "succeeded") {
-      return NextResponse.json({ success: false, error: "Payment not completed" }, { status: 402 });
-    }
 
     const firstName = customerName.split(" ")[0] || customerName;
 
@@ -52,7 +38,7 @@ export async function POST(req: NextRequest) {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Booking Confirmed — UpFit</title>
+  <title>Quote Request Received — UpFit</title>
 </head>
 <body style="margin:0;padding:0;background:#0f0f0d;font-family:Arial,sans-serif;color:#f0ede6;">
   <table width="100%" cellpadding="0" cellspacing="0" style="background:#0f0f0d;padding:40px 0;">
@@ -67,17 +53,16 @@ export async function POST(req: NextRequest) {
             </td>
           </tr>
 
-          <!-- Check icon + heading -->
+          <!-- Heading -->
           <tr>
             <td style="padding:0 0 8px 0;">
-              <p style="margin:0;font-size:28px;font-weight:400;color:#f0ede6;">Booking confirmed, ${firstName}.</p>
+              <p style="margin:0;font-size:28px;font-weight:400;color:#f0ede6;">Quote request received, ${firstName}.</p>
             </td>
           </tr>
           <tr>
             <td style="padding:0 0 32px 0;">
               <p style="margin:0;font-size:15px;color:#888884;line-height:1.6;">
-                Your $${depositAmount} deposit has been charged. We&rsquo;ll call or text to lock in your install time — usually within 2 hours.
-                The remaining $${balanceAmount} is charged when your installer marks the job complete.
+                We&rsquo;ll review your details and get back to you within 2 hours to confirm pricing and availability. No payment is required at this stage.
               </p>
             </td>
           </tr>
@@ -85,15 +70,13 @@ export async function POST(req: NextRequest) {
           <!-- Summary card -->
           <tr>
             <td style="background:#161614;border:1px solid rgba(255,255,255,0.1);border-radius:12px;padding:24px;">
-              <p style="margin:0 0 16px 0;font-size:11px;text-transform:uppercase;letter-spacing:0.1em;color:#666660;">Booking summary</p>
+              <p style="margin:0 0 16px 0;font-size:11px;text-transform:uppercase;letter-spacing:0.1em;color:#666660;">Quote summary</p>
 
               ${[
                 ["Vehicle", vehicle],
                 ["Package", packageName],
                 ["Add-ons", addOnsList],
-                ["Total", `$${totalPrice} incl. GST`],
-                ["Deposit charged", `$${depositAmount}`],
-                ["Balance on completion", `$${balanceAmount}`],
+                ["Indicative price", `$${totalPrice} incl. GST`],
                 ...(address ? [["Address", address] as [string, string]] : []),
                 ["Location", location],
                 ["Timing", timeLabel],
@@ -117,13 +100,13 @@ export async function POST(req: NextRequest) {
             <td style="padding:32px 0 0 0;">
               <p style="margin:0 0 12px 0;font-size:13px;font-weight:600;color:#f0ede6;">What happens next</p>
               <p style="margin:0 0 8px 0;font-size:13px;color:#888884;line-height:1.6;">
-                1. We&rsquo;ll call or text you to confirm your install time.
+                1. We&rsquo;ll call or text you within 2 hours to confirm pricing and lock in a time.
               </p>
               <p style="margin:0 0 8px 0;font-size:13px;color:#888884;line-height:1.6;">
                 2. Your installer comes to you — no need to go anywhere.
               </p>
               <p style="margin:0;font-size:13px;color:#888884;line-height:1.6;">
-                3. Once the job is done, the remaining $${balanceAmount} is charged to the same card.
+                3. Payment is settled on the day of installation.
               </p>
             </td>
           </tr>
@@ -149,10 +132,10 @@ export async function POST(req: NextRequest) {
     `.trim();
 
     const { error } = await resend.emails.send({
-      from: "UpFit Bookings <bookings@upfit.au>",
+      from: "UpFit <bookings@upfit.au>",
       replyTo: "team@upfit.au",
       to: customerEmail,
-      subject: `Booking confirmed — ${vehicle} install`,
+      subject: `Quote request received — ${vehicle} install`,
       html,
     });
 
