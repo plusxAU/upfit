@@ -177,8 +177,10 @@ export default function Configurator({
   const [cameraSelected, setCameraSelected] = useState(
     initialAddOnIds.includes("camera")
   );
+  // Parking sensors not currently offered — ignore any sensors IDs from URL params.
+  // Restore: initialAddOnIds.find((id) => id.startsWith("sensors")) as AddOnId | null
   const [sensorsId, setSensorsId] = useState<AddOnId | null>(
-    initialAddOnIds.find((id) => id.startsWith("sensors")) as AddOnId | null
+    null
   );
 
   const selectedUnit = unitOptions.find((u) => u.id === selectedUnitId);
@@ -285,7 +287,8 @@ export default function Configurator({
       )}
 
       {/* Add-ons */}
-      {(opts.showCameraOption || opts.showSensorsOption) && (
+      {/* Parking sensors disabled — not currently offered. Restore: (opts.showCameraOption || opts.showSensorsOption) */}
+      {opts.showCameraOption && (
         <div>
           <p className="text-xs text-upfit-muted uppercase tracking-wider mb-2">
             Add-ons
@@ -323,6 +326,7 @@ export default function Configurator({
               </div>
             )}
 
+            {/* Parking sensors — not currently offered. Uncomment to restore.
             {opts.showSensorsOption && availableAddOns.sensorsRear && availableAddOns.sensorsFrontRear && (
               <AddOnRow
                 label="Parking sensors"
@@ -336,6 +340,7 @@ export default function Configurator({
                 onSelect={setSensorsId}
               />
             )}
+            */}
           </div>
         </div>
       )}

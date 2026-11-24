@@ -13,7 +13,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const state = states.find((s) => s.slug === stateSlug);
   if (!state) return {};
   return {
-    title: `CarPlay, Dashcam & Parking Sensor Installation ${state.name} — UpFit`,
+    // Parking sensors not currently offered. Previous title:
+    // `CarPlay, Dashcam & Parking Sensor Installation ${state.name} — UpFit`
+    title: `CarPlay, Dashcam & Reverse Camera Installation ${state.name} — UpFit`,
     description: `Mobile Apple CarPlay, Android Auto, dashcam and reverse camera installation across ${state.name}. We come to you — home, office or wherever the car is parked. Fixed pricing, same-week availability.`,
     alternates: {
       canonical: `https://upfit.au/locations/${stateSlug}`,

@@ -139,7 +139,9 @@ export default function QuotePage() {
                 <option>CarPlay activation (keep factory screen)</option>
                 <option>Dashcam installation</option>
                 <option>Reverse camera</option>
+                {/* Parking sensors — not currently offered. Uncomment to restore.
                 <option>Parking sensors</option>
+                */}
                 <option>Multiple services</option>
               </select>
             </div>
