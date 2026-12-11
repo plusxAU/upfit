@@ -175,8 +175,8 @@ export default function QuotePage() {
                 onChange={(e) => update("postcode", cleanPostcode(e.target.value))}
               />
               <input
-                placeholder="Suburb (optional)"
-                aria-label="Suburb (optional)"
+                placeholder="Suburb"
+                aria-label="Suburb"
                 value={form.suburb}
                 onChange={(e) => update("suburb", e.target.value)}
               />
