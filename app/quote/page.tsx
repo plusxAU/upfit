@@ -4,6 +4,7 @@ import { useState } from "react";
 import Nav from "@/components/Nav";
 import Footer from "@/components/Footer";
 import { vehicles } from "@/lib/vehicles";
+import { cleanPostcode, isValidPostcode } from "@/lib/postcode";
 
 const selectStyle = {
   background: "#161614",
@@ -45,7 +46,8 @@ export default function QuotePage() {
       { name: "lastname", value: lastname },
       { name: "email", value: form.email },
       { name: "phone", value: form.phone },
-      { name: "city", value: form.suburb },
+      // Suburb is optional; never send it blank in case HubSpot requires it
+      { name: "city", value: form.suburb.trim() || "Not provided" },
       { name: "zip", value: form.postcode },
       { name: "vehicle_make", value: form.make },
       { name: "vehicle_model", value: form.model },
@@ -70,7 +72,8 @@ export default function QuotePage() {
     setSubmitted(true);
   }
 
-  const canSubmit = form.name && form.phone && form.email && form.make;
+  const canSubmit =
+    form.name && form.phone && form.email && form.make && isValidPostcode(form.postcode);
 
   return (
     <main>
@@ -163,14 +166,19 @@ export default function QuotePage() {
             />
             <div className="grid grid-cols-2 gap-3">
               <input
-                placeholder="Suburb"
-                value={form.suburb}
-                onChange={(e) => update("suburb", e.target.value)}
+                placeholder="Postcode"
+                aria-label="Postcode"
+                inputMode="numeric"
+                autoComplete="postal-code"
+                required
+                value={form.postcode}
+                onChange={(e) => update("postcode", cleanPostcode(e.target.value))}
               />
               <input
-                placeholder="Postcode"
-                value={form.postcode}
-                onChange={(e) => update("postcode", e.target.value)}
+                placeholder="Suburb (optional)"
+                aria-label="Suburb (optional)"
+                value={form.suburb}
+                onChange={(e) => update("suburb", e.target.value)}
               />
             </div>
             <textarea

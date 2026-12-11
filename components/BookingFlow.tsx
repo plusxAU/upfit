@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { vehicles } from "@/lib/vehicles";
+import { cleanPostcode, isValidPostcode } from "@/lib/postcode";
 import Configurator from "@/components/Configurator";
 import {
   parseBookingParams,
@@ -145,7 +146,7 @@ export default function BookingFlow({
   const canProceed: Record<number, boolean> = {
     1: !!state.make && !!state.model && !!state.year,
     2: !!state.unitId,
-    3: !!state.suburb && !!state.postcode,
+    3: isValidPostcode(state.postcode),
     4: true,
     5: contactFieldsFilled && state.agreedToTerms,
   };
@@ -182,7 +183,8 @@ export default function BookingFlow({
         { name: "lastname", value: lastname },
         { name: "email", value: state.email },
         { name: "phone", value: state.phone },
-        { name: "city", value: state.suburb },
+        // Suburb is optional; never send it blank in case HubSpot requires it
+        { name: "city", value: state.suburb.trim() || "Not provided" },
         { name: "zip", value: state.postcode },
         { name: "vehicle_make", value: state.make },
         { name: "vehicle_model", value: state.model },
@@ -222,7 +224,7 @@ export default function BookingFlow({
             packageName: state.unitName,
             addOns: state.addOns.map((a) => a.label),
             totalPrice: totalPrice.toLocaleString(),
-            location: `${state.suburb} ${state.postcode}`,
+            location: `${state.suburb} ${state.postcode}`.trim(),
             timePreference: timeLabel,
             address: state.address || null,
             notes: state.notes || null,
@@ -418,14 +420,19 @@ export default function BookingFlow({
 
           <div className="grid grid-cols-2 gap-2.5 mb-7">
             <input
-              placeholder="Suburb"
-              value={state.suburb}
-              onChange={(e) => update({ suburb: e.target.value })}
+              placeholder="Postcode"
+              aria-label="Postcode"
+              inputMode="numeric"
+              autoComplete="postal-code"
+              required
+              value={state.postcode}
+              onChange={(e) => update({ postcode: cleanPostcode(e.target.value) })}
             />
             <input
-              placeholder="Postcode"
-              value={state.postcode}
-              onChange={(e) => update({ postcode: e.target.value })}
+              placeholder="Suburb (optional)"
+              aria-label="Suburb (optional)"
+              value={state.suburb}
+              onChange={(e) => update({ suburb: e.target.value })}
             />
           </div>
 
@@ -555,7 +562,7 @@ export default function BookingFlow({
               { label: "Indicative price", value: `$${totalPrice.toLocaleString()} incl. GST` },
               {
                 label: "Location",
-                value: `${state.suburb} ${state.postcode}`,
+                value: `${state.suburb} ${state.postcode}`.trim(),
               },
               {
                 label: "Time",
